@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101810">
+<meta name="description" content="Temporizadores configurables para reinicios de minas.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>MineReset Timer</title>
+<style>
+:root{color-scheme:dark;--bg:#101810;--panel:#1b291e;--line:#38513b;--green:#78dc79;--muted:#aebdad}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#263e29,#101810 65%);color:#f2f7ef;font:16px system-ui,sans-serif;min-height:100vh}
+main{max-width:850px;margin:auto;padding:22px 15px 45px}
+header{display:flex;align-items:center;gap:13px;margin-bottom:20px}.logo{font-size:29px;background:#29482d;border:1px solid #527a51;border-radius:14px;padding:10px}
+h1{font-size:clamp(25px,5vw,35px);margin:0}.sub{color:var(--muted);font-size:13px}
+.note{background:#18271b;border:1px solid var(--line);padding:12px 14px;border-radius:12px;color:#d0dfcd;font-size:13px;margin-bottom:15px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:15px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#263a29;color:white;font-weight:650}
+button.primary{background:var(--green);color:#102010;border-color:var(--green)}
+button:active{transform:scale(.98)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:13px}
+.mine{background:linear-gradient(145deg,#1d2d20,#17221a);border:1px solid var(--line);border-radius:15px;padding:15px}
+.minehead{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.name{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid var(--line);padding:7px 2px;color:white;font-size:17px;font-weight:700;outline:none}
+.clock{text-align:center;font-size:clamp(42px,10vw,58px);font-weight:800;letter-spacing:2px;color:#a4f09a;font-variant-numeric:tabular-nums;padding:7px 0}
+.status{text-align:center;color:var(--muted);font-size:13px;min-height:21px;margin-bottom:10px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:11px}
+label{display:block;color:var(--muted);font-size:12px}
+input[type=number]{width:100%;margin-top:5px;background:#101a12;border:1px solid var(--line);border-radius:9px;color:white;padding:10px;font-size:16px}
+.check{display:flex;align-items:center;gap:8px;color:#d5e2d2;font-size:13px;margin:6px 0 13px}.check input{accent-color:var(--green);width:17px;height:17px}
+.actions{display:flex;gap:8px}.actions button{flex:1}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:25px;text-align:center;color:var(--muted)}
+footer{text-align:center;color:#849584;font-size:12px;margin-top:20px}
+#install{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">⛏️</div><div><h1>MineReset Timer</h1><div class="sub">Temporizadores para tus minas</div></div></header>
+<div class="note">Configura cada mina. Al llegar a cero, recibirás un aviso y volverá a empezar automáticamente si el ciclo está activado. Mantén la app abierta mientras cuentas.</div>
+<div class="toolbar">
+<button class="primary" id="addMine" type="button">＋ Agregar mina</button>
+<button id="enableSound" type="button">🔔 Activar sonido</button>
+<button id="install" type="button">＋ Instalar app</button>
+</div>
+<section class="grid" id="mineList"></section>
+<footer>MineReset Timer · Tus minas se configuran independientemente en este dispositivo.</footer>
+</main>
+<script>
+(()=>{
+'use strict';
+const list=document.getElementById('mineList');
+let nextId=1, mines=[], soundOn=false, audio=null, installPrompt=null;
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+function beep(){
+ if(!soundOn||!audio)return;
+ if(audio.state==='suspended')audio.resume();
+ [0,.22,.44].forEach(t=>{const o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=880;g.gain.setValueAtTime(.13,audio.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+t+.16);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.17)});
+}
+function drawEmpty(){let old=document.getElementById('emptyState');if(old)old.remove();if(!mines.length){let e=node('div','empty','No tienes minas. Pulsa “Agregar mina” para crear una.');e.id='emptyState';list.append(e)}}
+function addMine(){
+ const m={id:nextId++,name:'Mina '+nextId,seconds:300,left:300,end:0,running:false,repeat:true,ready:false};
+ const card=node('article','mine'),head=node('div','minehead'),name=node('input','name');name.value=m.name;name.setAttribute('aria-label','Nombre de mina');name.addEventListener('input',()=>m.name=name.value);
+ const del=node('button','','✕');del.type='button';del.setAttribute('aria-label','Eliminar mina');del.addEventListener('click',()=>{m.running=false;mines=mines.filter(x=>x!==m);card.remove();drawEmpty()});head.append(name,del);
+ const clock=node('div','clock',fmt(m.left)),status=node('div','status','En pausa'),fields=node('div','fields');
+ const ml=node('label','','Minutos'),mi=node('input');mi.type='number';mi.min='0';mi.max='9999';mi.value='5';
+ const sl=node('label','','Segundos'),si=node('input');si.type='number';si.min='0';si.max='59';si.value='0';
+ function duration(){if(m.running)return;let a=Math.max(0,Math.min(9999,Math.floor(Number(mi.value)||0))),b=Math.max(0,Math.min(59,Math.floor(Number(si.value)||0)));mi.value=a;si.value=b;m.seconds=a*60+b;m.left=m.seconds;m.ready=false;update()}
+ mi.addEventListener('change',duration);si.addEventListener('change',duration);ml.append(mi);sl.append(si);fields.append(ml,sl);
+ const cl=node('label','check'),cb=node('input');cb.type='checkbox';cb.checked=true;cb.addEventListener('change',()=>m.repeat=cb.checked);cl.append(cb,document.createTextNode('Repetir automáticamente'));
+ const actions=node('div','actions'),start=node('button','primary','Iniciar'),reset=node('button','','Reiniciar');
+ start.type=reset.type='button';
+ function update(){m._update=update;clock.textContent=fmt(m.left);status.textContent=m.ready?'¡Mina lista!':m.running?'Contando…':'En pausa';start.textContent=m.running?'Pausar':'Iniciar';mi.disabled=si.disabled=m.running}
+ start.addEventListener('click',()=>{if(m.running){m.left=Math.max(0,Math.ceil((m.end-Date.now())/1000));m.running=false}else{if(m.left<=0)m.left=m.seconds;if(m.left<=0){status.textContent='Configura un tiempo mayor que cero';return}m.end=Date.now()+m.left*1000;m.running=true;m.ready=false}update()});
+ reset.addEventListener('click',()=>{m.running=false;m.left=m.seconds;m.ready=false;update()});
+ actions.append(start,reset);card.append(head,clock,status,fields,cl,actions);list.append(card);mines.push(m);drawEmpty();update();
+}
+document.getElementById('addMine').addEventListener('click',addMine);
+document.getElementById('enableSound').addEventListener('click',async e=>{try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();await audio.resume();soundOn=true;e.currentTarget.textContent='🔔 Sonido activado';beep()}catch(err){e.currentTarget.textContent='Sonido no disponible'}});
+setInterval(()=>{const now=Date.now();mines.forEach(m=>{if(!m.running)return;let left=Math.max(0,Math.ceil((m.end-now)/1000));if(left!==m.left){m.left=left;m._update&&m._update()}if(left===0){beep();if(m.repeat&&m.seconds>0){m.left=m.seconds;m.end=now+m.seconds*1000;m.ready=false}else{m.running=false;m.ready=true}m._update&&m._update()}})},200);
+const originalAdd=addMine;
+addMine=originalAdd;
+addMine();
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;const b=document.getElementById('install');b.style.display='inline-block';});
+document.getElementById('install').addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;});
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>

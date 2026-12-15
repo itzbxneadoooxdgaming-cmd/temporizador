@@ -1,0 +1,9 @@
+{
+  "name": "MineReset Timer",
+  "short_name": "MineReset",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101810",
+  "theme_color": "#101810",
+  "description": "Temporizadores configurables para reinicios de minas."
+}
